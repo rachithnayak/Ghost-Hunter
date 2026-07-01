@@ -47,6 +47,12 @@ bgMusic.onerror = () => {
 canvas.width = window.innerWidth;
 canvas.height = window.innerHeight;
 
+// Keep the canvas sized correctly if the phone rotates or the window resizes
+window.addEventListener('resize', () => {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+});
+
 const ghost = {
     x: canvas.width / 2,
     y: canvas.height / 2,
@@ -79,24 +85,111 @@ let gameOver = false;
 
 const keys = {};
 
-window.addEventListener('keydown', (e) => {
-    keys[e.key] = true;
-    if (e.key === ' ' && !gameStarted) {
+function startOrRestart() {
+    if (!gameStarted) {
         gameStarted = true;
         for (let i = 0; i < 5; i++) {
             spawnSoul();
         }
         bgMusic.play();
-    }
-    if (e.key === ' ' && gameOver) {
+    } else if (gameOver) {
         restartGame();
         bgMusic.play();
+    }
+}
+
+window.addEventListener('keydown', (e) => {
+    keys[e.key] = true;
+    if (e.key === ' ') {
+        startOrRestart();
     }
 });
 
 window.addEventListener('keyup', (e) => {
     keys[e.key] = false;
 });
+
+// ---------- Touch / mobile controls ----------
+// A simple virtual joystick: touch anywhere, drag to steer, release to stop.
+// Tapping (without much drag) on the start/game-over screen also starts/restarts.
+
+let touchActive = false;
+let touchStartX = 0;
+let touchStartY = 0;
+let touchDX = 0;
+let touchDY = 0;
+const JOYSTICK_MAX_RADIUS = 60; // px, how far you can drag before it maxes out
+const TAP_THRESHOLD = 12; // px, movement below this counts as a "tap" not a drag
+
+canvas.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    const touch = e.touches[0];
+    touchStartX = touch.clientX;
+    touchStartY = touch.clientY;
+    touchDX = 0;
+    touchDY = 0;
+    touchActive = true;
+}, { passive: false });
+
+canvas.addEventListener('touchmove', (e) => {
+    e.preventDefault();
+    if (!touchActive) return;
+    const touch = e.touches[0];
+    touchDX = touch.clientX - touchStartX;
+    touchDY = touch.clientY - touchStartY;
+}, { passive: false });
+
+canvas.addEventListener('touchend', (e) => {
+    e.preventDefault();
+    const dist = Math.sqrt(touchDX * touchDX + touchDY * touchDY);
+    if (dist < TAP_THRESHOLD) {
+        // it was a tap, not a drag - use it to start/restart the game
+        startOrRestart();
+    }
+    touchActive = false;
+    touchDX = 0;
+    touchDY = 0;
+}, { passive: false });
+
+canvas.addEventListener('touchcancel', () => {
+    touchActive = false;
+    touchDX = 0;
+    touchDY = 0;
+});
+
+function getTouchMovement() {
+    if (!touchActive) return { x: 0, y: 0 };
+    const dist = Math.sqrt(touchDX * touchDX + touchDY * touchDY);
+    if (dist < TAP_THRESHOLD) return { x: 0, y: 0 };
+    const clampedDist = Math.min(dist, JOYSTICK_MAX_RADIUS);
+    const normX = touchDX / dist;
+    const normY = touchDY / dist;
+    const strength = clampedDist / JOYSTICK_MAX_RADIUS; // 0 to 1
+    return { x: normX * strength, y: normY * strength };
+}
+
+function drawJoystick() {
+    if (!touchActive) return;
+    const dist = Math.sqrt(touchDX * touchDX + touchDY * touchDY);
+    if (dist < TAP_THRESHOLD) return;
+
+    ctx.beginPath();
+    ctx.arc(touchStartX, touchStartY, JOYSTICK_MAX_RADIUS, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    const clampedDist = Math.min(dist, JOYSTICK_MAX_RADIUS);
+    const angle = Math.atan2(touchDY, touchDX);
+    const knobX = touchStartX + Math.cos(angle) * clampedDist;
+    const knobY = touchStartY + Math.sin(angle) * clampedDist;
+
+    ctx.beginPath();
+    ctx.arc(knobX, knobY, 20, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(200, 220, 255, 0.5)';
+    ctx.fill();
+}
+// ---------- End touch controls ----------
 
 const souls = [];
 
@@ -122,6 +215,10 @@ function moveGhost() {
     if (keys['ArrowDown'] || keys['s'])  ghost.y += ghost.speed;
     if (keys['ArrowLeft'] || keys['a'])  ghost.x -= ghost.speed;
     if (keys['ArrowRight'] || keys['d']) ghost.x += ghost.speed;
+
+    const touchMove = getTouchMovement();
+    ghost.x += touchMove.x * ghost.speed;
+    ghost.y += touchMove.y * ghost.speed;
 
     if (ghost.x < ghost.size) ghost.x = ghost.size;
     if (ghost.x > canvas.width - ghost.size) ghost.x = canvas.width - ghost.size;
@@ -254,7 +351,7 @@ function drawGameOver() {
 
     ctx.fillStyle = 'white';
     ctx.font = '24px Arial';
-    ctx.fillText('Press SPACE to restart', canvas.width / 2, canvas.height / 2 + 110);
+    ctx.fillText('Press SPACE or tap to restart', canvas.width / 2, canvas.height / 2 + 110);
 
     ctx.textAlign = 'left';
 }
@@ -290,11 +387,11 @@ function drawStartScreen() {
 
     ctx.font = '22px Arial';
     ctx.fillStyle = 'rgba(180, 220, 255, 0.7)';
-    ctx.fillText('Move with Arrow Keys or WASD', canvas.width / 2, canvas.height / 2 + 60);
+    ctx.fillText('Move with Arrow Keys / WASD or drag on screen', canvas.width / 2, canvas.height / 2 + 60);
 
     ctx.fillStyle = 'white';
     ctx.font = '28px Arial';
-    ctx.fillText('Press SPACE to start', canvas.width / 2, canvas.height / 2 + 120);
+    ctx.fillText('Press SPACE or tap to start', canvas.width / 2, canvas.height / 2 + 120);
 
     ctx.textAlign = 'left';
 }
@@ -349,6 +446,7 @@ function gameLoop() {
     drawSouls();
     drawEnemy();
     drawScore();
+    drawJoystick();
 }
 
     requestAnimationFrame(gameLoop);
