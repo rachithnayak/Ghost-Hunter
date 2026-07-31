@@ -47,7 +47,6 @@ bgMusic.onerror = () => {
 canvas.width = window.innerWidth;
 canvas.height = window.innerHeight;
 
-// Keep the canvas sized correctly if the phone rotates or the window resizes
 window.addEventListener('resize', () => {
     canvas.width = window.innerWidth;
     canvas.height = window.innerHeight;
@@ -109,17 +108,13 @@ window.addEventListener('keyup', (e) => {
     keys[e.key] = false;
 });
 
-// ---------- Touch / mobile controls ----------
-// A simple virtual joystick: touch anywhere, drag to steer, release to stop.
-// Tapping (without much drag) on the start/game-over screen also starts/restarts.
-
 let touchActive = false;
 let touchStartX = 0;
 let touchStartY = 0;
 let touchDX = 0;
 let touchDY = 0;
-const JOYSTICK_MAX_RADIUS = 60; // px, how far you can drag before it maxes out
-const TAP_THRESHOLD = 12; // px, movement below this counts as a "tap" not a drag
+const JOYSTICK_MAX_RADIUS = 60;
+const TAP_THRESHOLD = 12;
 
 canvas.addEventListener('touchstart', (e) => {
     e.preventDefault();
@@ -143,7 +138,6 @@ canvas.addEventListener('touchend', (e) => {
     e.preventDefault();
     const dist = Math.sqrt(touchDX * touchDX + touchDY * touchDY);
     if (dist < TAP_THRESHOLD) {
-        // it was a tap, not a drag - use it to start/restart the game
         startOrRestart();
     }
     touchActive = false;
@@ -164,7 +158,7 @@ function getTouchMovement() {
     const clampedDist = Math.min(dist, JOYSTICK_MAX_RADIUS);
     const normX = touchDX / dist;
     const normY = touchDY / dist;
-    const strength = clampedDist / JOYSTICK_MAX_RADIUS; // 0 to 1
+    const strength = clampedDist / JOYSTICK_MAX_RADIUS;
     return { x: normX * strength, y: normY * strength };
 }
 
@@ -189,7 +183,7 @@ function drawJoystick() {
     ctx.fillStyle = 'rgba(200, 220, 255, 0.5)';
     ctx.fill();
 }
-// ---------- End touch controls ----------
+// ------ End touch controls ------
 
 const souls = [];
 
@@ -433,7 +427,7 @@ function gameLoop() {
     drawParticles();
 
     if (!gameStarted) {
-    drawStartScreen();   // drawSouls() removed here
+    drawStartScreen();
 } else if (gameOver) {
     drawGameOver();
 } else {
